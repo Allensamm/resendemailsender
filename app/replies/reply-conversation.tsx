@@ -9,6 +9,8 @@ import { mailboxFetch, mailboxKey } from "../mailbox";
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Paperclip, Send, Trash2 } from "lucide-react";
 import type { ReplyBody, ReplySummary } from "../../lib/read-replies";
+import { SyncedMessage } from "../synced-message";
+import { mergeSent } from "../sent-sync";
 import { readReceipts, saveReceipt, type Receipt } from "../receipts";
 
 import { isDeleted } from "./read-state";
@@ -55,8 +57,8 @@ function EarlierMessage({ parent }: { parent: Parent }) {
   </div>;
 }
 
-export function ReplyConversation({ message, body, messages, bodies, onDelete }: {
-  message: ReplySummary; body: ReplyBody; messages: ReplySummary[]; bodies: Record<string, ReplyBody>; onDelete: (ids: string[]) => void;
+export function ReplyConversation({ message, body, messages, bodies, onDelete, sent }: {
+  message: ReplySummary; body: ReplyBody; messages: ReplySummary[]; bodies: Record<string, ReplyBody>; onDelete: (ids: string[]) => void; sent: Receipt[];
 }) {
   const [sender, setSender] = useState("");
   const [signature, setSignature] = useState<EmailSignature | null>(null);
@@ -66,6 +68,8 @@ export function ReplyConversation({ message, body, messages, bodies, onDelete }:
     return () => controller.abort();
   }, []);
   const [history, setHistory] = useState<Receipt[]>([]);
+  const sentIds = sent.map(item=>item.id+":"+item.lastEvent+":"+item.bodyLoaded).join("|");
+  useEffect(()=>{setHistory(previous=>mergeSent(previous,sent));},[sentIds]);
   const [files, setFiles] = useState<MailAttachment[]>([]);
   const [readingFiles, setReadingFiles] = useState(false);
   const scrollArea = useRef<HTMLDivElement>(null);
@@ -127,7 +131,7 @@ export function ReplyConversation({ message, body, messages, bodies, onDelete }:
   const included = new Set(messages.map(item => item.id));
   const references = new Set(messages.flatMap(item => [bodies[item.id]?.threadId, ...(bodies[item.id]?.referenceIds || [])]));
   if (body.threadId) references.add(body.threadId);
-  for (const receipt of history.filter(r => (r.threadId && references.has(r.threadId)) || (r.parent && included.has(r.parent.id)))) {
+  for (const receipt of history.filter(r => (r.messageId && references.has(r.messageId)) || (r.threadId && references.has(r.threadId)) || (r.parent && included.has(r.parent.id)))) {
     const parent = receipt.parent;
     if (parent && !included.has(parent.id) && !isDeleted(parent.id)) {
       included.add(parent.id);
@@ -135,7 +139,7 @@ export function ReplyConversation({ message, body, messages, bodies, onDelete }:
     }
     if (!isDeleted(receipt.id)) entries.push({
       id: receipt.id, at: receipt.at, content:
-        <MessageBubble sender="You" date={receipt.at} text={receipt.message} html={receipt.messageHtml} signature={receipt.signature} attachments={receipt.attachmentNames} outgoing />
+        receipt.remote ? <article className="thread-item thread-outgoing"><strong className="thread-sender">You</strong><SyncedMessage receipt={receipt} chat onLoaded={value=>setHistory(previous=>mergeSent(previous,[value]))}/><time className="thread-time">{new Date(receipt.scheduledAt || receipt.at).toLocaleString()}</time></article> : <MessageBubble sender="You" date={receipt.at} text={receipt.message} html={receipt.messageHtml} signature={receipt.signature} attachments={receipt.attachmentNames} outgoing />
     });
   }
   // Reconstruct recognizable quoted messages when an original is absent locally.

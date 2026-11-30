@@ -3,6 +3,7 @@ import type { EmailSignature } from "../lib/signature";
 export type Draft = { to: string; cc: string; bcc: string; subject: string; message: string; messageHtml?: string; scheduledAt?: string };
 export type Receipt = Draft & {
   id: string; at: string; from: string; canceled?: boolean; attachmentNames?: string[]; signature?: EmailSignature;
+  remote?: boolean; messageId?: string; lastEvent?: string; bodyLoaded?: boolean;
   threadId?: string;
   parent?: { id: string; from: string; date: string };
 };

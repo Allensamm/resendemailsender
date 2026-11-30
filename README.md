@@ -1,6 +1,6 @@
 # Letterpress
 
-A private email composer powered by Resend. The browser sends recipient addresses, subject, and plain text to the server. Only the server contacts Resend. Drafts and the last 30 accepted messages are stored in the current browser.
+A private email composer powered by Resend. The browser sends recipient addresses, subject, and plain text to the server. Only the server contacts Resend. Drafts and recent send receipts are cached in the current browser. Sent mail is synced from Resend, including messages sent through Claude and other clients using the same Resend team and sender address.
 
 ## Run locally
 
@@ -20,7 +20,7 @@ Deploy the repository root. The checked-in Vercel configuration runs the native 
 
 ## Sent mail status
 
-Sent mail checks Resend’s latest event for each saved receipt when you visit the tab, every minute while visible, and when you select **Refresh**. It uses the existing inbox sign-in. A new receipt initially shows **Accepted**. Resend can later report **Sent**, **Delivered**, **Opened**, **Clicked**, **Reported as spam**, a delay, or a delivery failure. Each label describes the message as a whole. **Delivered** confirms acceptance by the destination mail server. Automatic spam-folder placement is private to the receiving provider.
+Sent mail retrieves mailbox-scoped metadata from Resend when opened, every 30 seconds while visible, and on **Refresh**. Use **Load older sent emails** to page through the provider history. One upstream list request retrieves up to 100 summaries; the original message body and attachments load only when requested. Identical reads share a short-lived, bounded server cache, isolated by API account and sender. It uses the existing inbox sign-in. A new receipt initially shows **Accepted**. Resend can later report **Sent**, **Delivered**, **Opened**, **Clicked**, **Reported as spam**, a delay, or a delivery failure. Each label describes the message as a whole. **Delivered** confirms acceptance by the destination mail server. Automatic spam-folder placement is private to the receiving provider.
 
 New sends include an escaped HTML copy alongside the original plain text. To receive open events, enable open tracking in the sending domain’s Resend configuration. **Opened** means the tracking image loaded. Image blockers and privacy proxies can affect this signal. Earlier plain-text-only sends can still show delivery and complaint events. [Resend tracking setup](https://resend.com/docs/dashboard/domains/tracking)
 
@@ -36,7 +36,7 @@ The **Replies** tab shows an unread badge while the inbox is unlocked. It shows 
 
 ### Reply in a conversation
 
-Open an incoming message and choose **Reply**. Check the displayed recipient, write your response and select **Send reply**. The server reads the original message from the protected inbox and uses its Reply-To or From address. Each response carries the original Internet Message-ID in In-Reply-To and preserves the References chain and subject. Further replies return to the same receiving mailbox. The conversation view includes responses saved in this browser’s Sent mail history. Incoming replies are grouped by their Internet Message-ID, References and In-Reply-To headers, with earlier messages shown as chat bubbles. Matching subjects alone never merge conversations. Use **Load older messages** to include earlier pages in grouping. Messages without thread headers remain separate. [Resend threading guide](https://resend.com/docs/dashboard/receiving/reply-to-emails)
+Open an incoming message and choose **Reply**. Check the displayed recipient, write your response and select **Send reply**. The server reads the original message from the protected inbox and uses its Reply-To or From address. Each response carries the original Internet Message-ID in In-Reply-To and preserves the References chain and subject. Further replies return to the same receiving mailbox. The conversation view includes local replies and synced sent messages connected by exact Internet Message-IDs. Use **Load earlier sent history** to bring older sent pages into the conversation. Incoming replies are grouped by their Internet Message-ID, References and In-Reply-To headers, with earlier messages shown as chat bubbles. Matching subjects alone never merge conversations. Use **Load older messages** to include earlier pages in grouping. Messages without thread headers remain separate. [Resend threading guide](https://resend.com/docs/dashboard/receiving/reply-to-emails)
 
 ## Private Sites configuration
 
@@ -87,3 +87,5 @@ New messages and replies use a formatting toolbar with bold, italic, underline, 
 ## Received attachments
 
 Reply threads show attachment cards with filenames and sizes. Common raster images (PNG, JPEG, GIF, WebP, AVIF) can be previewed and opened at full size; all files can be downloaded. Each action retrieves a fresh Resend attachment URL and streams the content through the existing authenticated, mailbox-scoped Replies endpoint. The server checks the parent message and attachment ID before retrieving bytes. Downloads use attachment disposition and no-store headers; active formats such as HTML and SVG are download-only. Previews are loaded on request, with retryable errors, rather than fetching sender-hosted tracking images.
+
+Sent sync requires the existing inbox sign-in and a Full access Resend key. It does not migrate read/unread markers, hidden-message flags, or drafts between browsers; those remain browser-local. Provider retention limits still apply. Synced message bodies already include their original signature and are not given a second signature.

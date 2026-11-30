@@ -1,3 +1,4 @@
+import { sentHistory } from "./sent-history.ts";
 import { createHash, createHmac, timingSafeEqual } from "node:crypto";
 import { convert } from "html-to-text";
 import { Resend, type ErrorResponse, type GetReceivingEmailResponseSuccess, type ListReceivingEmail, type ListReceivingEmailsResponseSuccess } from "resend";
@@ -177,6 +178,36 @@ async function mailboxResponse(request: Request, settings: { apiKey?: string; ma
   const resend = new Resend(settings.apiKey);
   const options = { signal: AbortSignal.timeout(12000) };
   try {
+    if (params.get("view") === "sent") {
+      if (!settings.sender) return json({error:"Configure the sender first."},503);
+      try {
+        const record = await sentHistory(settings.apiKey, settings.sender, after || undefined, id || undefined);
+        if (id && params.get("files") === "1") {
+          const result = await resend.emails.attachments.list({emailId:id,limit:100}, options);
+          if(result.error)return providerError(result.error);
+          return json({files:result.data.data.map(file=>({id:file.id,filename:file.filename || "Attachment",size:file.size,contentType:file.content_type})),hasMore:result.data.has_more});
+        }
+        const attachment = params.get("attachment");
+        if(id && attachment !== null){
+          if(!uuid.test(attachment))return json({error:"Invalid attachment."},400);
+          const result=await resend.emails.attachments.get({emailId:id,id:attachment},options);
+          if(result.error)return providerError(result.error);
+          const file=result.data,url=new URL(file.download_url);
+          if(url.protocol!=="https:" || url.username || url.password || !(url.hostname==="outbound-cdn.resend.com" || url.hostname.endsWith(".amazonaws.com")))return json({error:"Attachment download unavailable."},502);
+          const preview=params.get("preview")==="1";
+          if(preview && !/^image\/(png|jpeg|gif|webp|avif)$/i.test(file.content_type))return json({error:"Download this file to view it."},415);
+          const upstream=await fetch(url,{redirect:"error",signal:AbortSignal.timeout(60000)});
+          if(!upstream.ok || !upstream.body)return json({error:"Could not download attachment."},502);
+          const filename=(file.filename || "attachment").replace(/[\x00-\x1f\x7f/\\]/g,"_").slice(0,200);
+          return new Response(upstream.body,{headers:{"Content-Type":preview?file.content_type:"application/octet-stream","Content-Disposition":(preview?"inline":"attachment")+"; filename*=UTF-8''"+encodeURIComponent(filename).replace(/['()*]/g,char=>"%"+char.charCodeAt(0).toString(16)),"Cache-Control":"private, no-store","Vary":"Authorization, Cookie","X-Content-Type-Options":"nosniff","Content-Security-Policy":"default-src 'none'; sandbox"}});
+        }
+        return json(record);
+      }
+      catch (error) {
+        const status = (error as {status?:number}).status;
+        return json({error:status===401 || status===403 ? "The Resend key needs Full access to sync sent mail." : error instanceof Error ? error.message : "Could not sync sent mail."}, status===404?404:status===429?429:502);
+      }
+    }
     if (params.get("view") === "sent-status") {
       return await sentStatuses(resend, [...new Set(params.getAll("receipt"))], settings.sender);
     }

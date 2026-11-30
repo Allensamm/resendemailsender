@@ -108,7 +108,7 @@ export default function Home() {
     <WorkspaceHeader current={view}/>
     <main>
       <div className="page-heading"><h1>{view === "compose" ? "Compose email" : "Sent mail"}<span>.</span></h1>
-        <p>{view === "compose" ? "Write your message, check the preview, and send it on its way." : "Emails accepted by Resend from this browser."}</p>
+        <p>{view === "compose" ? "Write your message, check the preview, and send it on its way." : "Emails sent from this mailbox, synced with Resend."}</p>
       </div>
       {view === "compose" ? <div className="columns">
         <section className="card composer"><header className="card-heading"><span className="tile"><FilePenLine/></span><h2>New message</h2><span className="draft-badge"><i/>Draft</span></header>

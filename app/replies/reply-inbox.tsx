@@ -10,6 +10,7 @@ import { isDeleted, setDeleted, markRead, wasRead, onInboxChange, sessionChanged
 
 import { conversationStatus } from "./conversation-status";
 import { groupReplies } from "./threads";
+import { useSentSync, mergeSent } from "../sent-sync";
 import { readReceipts } from "../receipts";
 
 class InboxError extends Error {
@@ -172,7 +173,8 @@ export function ReplyInbox({ passwordConfigured }: { passwordConfigured: boolean
     });
   }
 
-  const receipts = readReceipts();
+  const sentSync = useSentSync();
+  const receipts = mergeSent(readReceipts(), sentSync.messages);
   const conversations = groupReplies(page?.messages || [], bodies);
   const unreadGroups = conversations.filter(group => group.messages.some(message => !isDeleted(message.id) && !wasRead(message.id)));
   function filterUnread(value: boolean) {
@@ -211,8 +213,10 @@ export function ReplyInbox({ passwordConfigured }: { passwordConfigured: boolean
      !page ? (!error && <p className="inbox-status" role="status">Opening your inbox…</p>) :
      <div className={"inbox-chat-layout" + (selected ? " has-conversation" : "")}><div className="inbox-chat-main">{selected ? <article className="reply-reader">
       <button type="button" className="inbox-control" onClick={() => { setSelected(null); setError(""); }}><ChevronLeft size={15}/>All conversations</button>
+      {sentSync.error && <p className="inbox-status">Sent history: {sentSync.error}</p>}
+      {sentSync.next && <button type="button" className="inbox-control" disabled={sentSync.busy} onClick={()=>void sentSync.refresh(sentSync.next!)}>Load earlier sent history</button>}
       <h3>{selected.message.subject || "(No subject)"}</h3>
-      <ReplyConversation key={selected.message.id} message={selected.message} body={selected.body} messages={selectedGroup?.messages || [selected.message]} bodies={bodies} onDelete={hideMessages}/>
+      <ReplyConversation key={selected.message.id} message={selected.message} body={selected.body} messages={selectedGroup?.messages || [selected.message]} bodies={bodies} onDelete={hideMessages} sent={receipts}/>
     </article> : <div className="chat-welcome"><MailOpen size={40}/><h3>Your conversations</h3><p>Select a conversation to read and send messages.</p></div>}</div><div className="inbox-chat-list">
       <div className="mailbox-label"><Mail size={14}/>{page.mailbox}</div>
       <div className="inbox-filters" aria-label="Filter conversations"><button type="button" aria-pressed={!unreadOnly} onClick={() => filterUnread(false)}>All</button><button type="button" aria-pressed={unreadOnly} onClick={() => filterUnread(true)}>Unread ({unreadGroups.length})</button></div>
